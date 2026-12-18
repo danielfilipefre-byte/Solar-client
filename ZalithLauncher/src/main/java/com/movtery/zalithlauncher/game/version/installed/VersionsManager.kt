@@ -256,8 +256,8 @@ object VersionsManager {
     }
 
     /**
-     * 重命名当前版本，但并不会在这里对即将重命名的名称，进行非法性判断
-     * @param refresh 重命名结束后，是否触发刷新
+     * 重命名当前版本。目标已存在或名称非法时会拒绝；文件系统操作失败时抛出异常。
+     * @param refresh 重命名成功后，是否触发刷新
      */
     fun renameVersion(
         version: Version,
