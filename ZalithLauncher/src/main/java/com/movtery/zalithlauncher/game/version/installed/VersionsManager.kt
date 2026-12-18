@@ -263,13 +263,14 @@ object VersionsManager {
         version: Version,
         name: String,
         refresh: Boolean = true
-    ): Boolean {
+    ) {
         val currentVersionName = _currentVersion.value?.getVersionName()
         val saveToCurrent = version.getVersionName() == currentVersionName
 
         if (!renameVersionDirectory(version.getVersionPath(), name)) {
-            Logger.warning(TAG, "Could not rename version ${version.getVersionName()} to $name; source data was preserved.")
-            return false
+            val message = "Could not rename version ${version.getVersionName()} to $name. No existing destination was overwritten."
+            Logger.warning(TAG, message)
+            throw IllegalStateException(message)
         }
 
         if (saveToCurrent) {
@@ -277,7 +278,6 @@ object VersionsManager {
         }
 
         if (refresh) refresh("VersionsManager.renameVersion")
-        return true
     }
 
     /**
