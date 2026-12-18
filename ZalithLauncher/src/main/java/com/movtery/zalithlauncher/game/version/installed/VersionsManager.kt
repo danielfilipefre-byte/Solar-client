@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.commons.io.FileUtils
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "VersionsManager"
@@ -362,7 +363,7 @@ internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean 
     ) {
         return false
     }
-    if (!versionFolder.renameTo(renameFolder)) return false
+    if (!moveWithoutReplacement(versionFolder, renameFolder)) return false
 
     val oldJson = File(renameFolder, "$originalName.json")
     val newJson = File(renameFolder, "$name.json")
@@ -373,21 +374,21 @@ internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean 
 
     fun rollback(): Boolean {
         var restored = true
-        if (jarMoved && newJar.exists()) restored = newJar.renameTo(oldJar) && restored
-        if (jsonMoved && newJson.exists()) restored = newJson.renameTo(oldJson) && restored
-        restored = renameFolder.renameTo(versionFolder) && restored
+        if (jarMoved && newJar.exists()) restored = moveWithoutReplacement(newJar, oldJar) && restored
+        if (jsonMoved && newJson.exists()) restored = moveWithoutReplacement(newJson, oldJson) && restored
+        restored = moveWithoutReplacement(renameFolder, versionFolder) && restored
         return restored
     }
 
     if (oldJson.exists()) {
-        if (!oldJson.renameTo(newJson)) {
+        if (!moveWithoutReplacement(oldJson, newJson)) {
             rollback()
             return false
         }
         jsonMoved = true
     }
     if (oldJar.exists()) {
-        if (!oldJar.renameTo(newJar)) {
+        if (!moveWithoutReplacement(oldJar, newJar)) {
             rollback()
             return false
         }
@@ -395,3 +396,10 @@ internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean 
     }
     return true
 }
+
+private fun moveWithoutReplacement(source: File, destination: File): Boolean =
+    runCatching {
+        // Files.move without REPLACE_EXISTING refuses to overwrite a path created
+        // after the initial collision check (unlike platform-dependent renameTo).
+        Files.move(source.toPath(), destination.toPath())
+    }.isSuccess
