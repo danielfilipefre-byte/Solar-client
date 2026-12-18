@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.commons.io.FileUtils
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "VersionsManager"
@@ -255,8 +256,8 @@ object VersionsManager {
     }
 
     /**
-     * 重命名当前版本，但并不会在这里对即将重命名的名称，进行非法性判断
-     * @param refresh 重命名结束后，是否触发刷新
+     * 重命名当前版本。目标已存在或名称非法时会拒绝；文件系统操作失败时抛出异常。
+     * @param refresh 重命名成功后，是否触发刷新
      */
     fun renameVersion(
         version: Version,
@@ -264,32 +265,15 @@ object VersionsManager {
         refresh: Boolean = true
     ) {
         val currentVersionName = _currentVersion.value?.getVersionName()
-        //如果当前的版本是即将被重命名的版本，那么就把将要重命名的名字设置为当前版本
         val saveToCurrent = version.getVersionName() == currentVersionName
 
-        val versionFolder = version.getVersionPath()
-        val renameFolder = File(version.getVersionsFolder(), name)
-
-        //不管重命名之后的文件夹是什么，只要这个文件夹存在，那么就必须删除
-        //否则将出现问题
-        FileUtils.deleteQuietly(renameFolder)
-
-        val originalName = versionFolder.name
-
-        versionFolder.renameTo(renameFolder)
-
-        val versionJsonFile = File(renameFolder, "$originalName.json")
-        val versionJarFile = File(renameFolder, "$originalName.jar")
-        val renameJsonFile = File(renameFolder, "$name.json")
-        val renameJarFile = File(renameFolder, "$name.jar")
-
-        versionJsonFile.renameTo(renameJsonFile)
-        versionJarFile.renameTo(renameJarFile)
-
-        FileUtils.deleteQuietly(versionFolder)
+        if (!renameVersionDirectory(version.getVersionPath(), name)) {
+            val message = "Could not rename version ${version.getVersionName()} to $name. No existing destination was overwritten."
+            Logger.warning(TAG, message)
+            throw IllegalStateException(message)
+        }
 
         if (saveToCurrent) {
-            //设置并刷新当前版本
             saveCurrentVersion(name, refresh = false)
         }
 
@@ -350,3 +334,72 @@ object VersionsManager {
         refresh("VersionsManager.deleteVersion")
     }
 }
+
+/**
+ * Renames a version directory and its conventional JSON/JAR files.
+ * Existing destinations are never overwritten. If a file rename fails,
+ * completed moves are rolled back where possible.
+ */
+internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean {
+    if (!versionFolder.isDirectory || name.isBlank()) return false
+    if (name == "." || name == ".." || name.contains('/') || name.contains('\\')) return false
+
+    val parent = versionFolder.parentFile ?: return false
+    val renameFolder = File(parent, name)
+    if (renameFolder.exists()) return false
+    if (runCatching { versionFolder.canonicalFile == renameFolder.canonicalFile }.getOrDefault(true)) {
+        return false
+    }
+
+    val originalName = versionFolder.name
+    val sourceJson = File(versionFolder, "$originalName.json")
+    val sourceJar = File(versionFolder, "$originalName.jar")
+    val destinationJson = File(versionFolder, "$name.json")
+    val destinationJar = File(versionFolder, "$name.jar")
+
+    // Do not let renameTo replace a same-directory file with the target name.
+    if ((sourceJson.exists() && destinationJson.exists()) ||
+        (sourceJar.exists() && destinationJar.exists())
+    ) {
+        return false
+    }
+    if (!moveWithoutReplacement(versionFolder, renameFolder)) return false
+
+    val oldJson = File(renameFolder, "$originalName.json")
+    val newJson = File(renameFolder, "$name.json")
+    val oldJar = File(renameFolder, "$originalName.jar")
+    val newJar = File(renameFolder, "$name.jar")
+    var jsonMoved = false
+    var jarMoved = false
+
+    fun rollback(): Boolean {
+        var restored = true
+        if (jarMoved && newJar.exists()) restored = moveWithoutReplacement(newJar, oldJar) && restored
+        if (jsonMoved && newJson.exists()) restored = moveWithoutReplacement(newJson, oldJson) && restored
+        restored = moveWithoutReplacement(renameFolder, versionFolder) && restored
+        return restored
+    }
+
+    if (oldJson.exists()) {
+        if (!moveWithoutReplacement(oldJson, newJson)) {
+            rollback()
+            return false
+        }
+        jsonMoved = true
+    }
+    if (oldJar.exists()) {
+        if (!moveWithoutReplacement(oldJar, newJar)) {
+            rollback()
+            return false
+        }
+        jarMoved = true
+    }
+    return true
+}
+
+private fun moveWithoutReplacement(source: File, destination: File): Boolean =
+    runCatching {
+        // Files.move without REPLACE_EXISTING refuses to overwrite a path created
+        // after the initial collision check (unlike platform-dependent renameTo).
+        Files.move(source.toPath(), destination.toPath())
+    }.isSuccess
