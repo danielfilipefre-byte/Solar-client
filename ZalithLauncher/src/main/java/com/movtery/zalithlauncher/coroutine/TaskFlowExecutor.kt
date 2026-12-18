@@ -25,6 +25,7 @@ import com.movtery.zalithlauncher.utils.network.isInterruptedIOException
 import com.movtery.zalithlauncher.utils.string.getMessageOrToString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -169,27 +170,55 @@ class TaskFlowExecutor(
         onError: (Throwable) -> Unit = {},
         onCancel: () -> Unit = {}
     ) {
-        job = scope.launch(Dispatchers.IO) {
-            //持有保活，避免启动器切至后台后任务流被系统中断
-            TaskKeepAlive.acquire()
-            try {
-                onStart()
-                executePhases(onComplete, onError, onCancel)
-            } finally {
-                TaskKeepAlive.release()
+        val executionJob = synchronized(this) {
+            //不允许覆盖仍在运行的任务流，否则旧任务会失去可取消的Job引用。
+            if (job?.isActive == true) {
+                null
+            } else {
+                lateinit var launchedJob: Job
+                launchedJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    var keepAliveAcquired = false
+                    try {
+                        //持有保活，避免启动器切至后台后任务流被系统中断
+                        TaskKeepAlive.acquire()
+                        keepAliveAcquired = true
+                        onStart()
+                        executePhases(onComplete, onError, onCancel)
+                    } catch (e: CancellationException) {
+                        onCancel()
+                    } catch (e: Throwable) {
+                        onError(e)
+                    } finally {
+                        if (keepAliveAcquired) {
+                            TaskKeepAlive.release()
+                        }
+                        synchronized(this@TaskFlowExecutor) {
+                            if (job === launchedJob) job = null
+                        }
+                    }
+                }
+                job = launchedJob
+                launchedJob
             }
+        }
+
+        if (executionJob == null) {
+            onError(IllegalStateException("A task flow is already running."))
+        } else {
+            executionJob.start()
         }
     }
 
-    fun isRunning(): Boolean = job != null
+    fun isRunning(): Boolean = job?.isActive == true
 
     fun cancel() {
-        //先取消当前正在执行的任务及其所有子协程
-        currentTaskJob?.cancel()
-        currentTaskJob = null
-        
-        job?.cancel()
-        job = null
+        //保留Job引用，直到协程真正结束；这样新的执行不会与清理中的旧任务重叠。
+        synchronized(this) {
+            currentTaskJob?.cancel()
+            currentTaskJob = null
+
+            job?.cancel()
+        }
 
         _tasksFlow.update { emptyList() }
         currentPhaseIndex = -1
