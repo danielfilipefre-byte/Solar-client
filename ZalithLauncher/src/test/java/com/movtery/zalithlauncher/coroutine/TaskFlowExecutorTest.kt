@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,6 +111,41 @@ class TaskFlowExecutorTest {
                 while (executor.isRunning()) yield()
             }
             assertFalse(executor.isRunning())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancellationDuringPhaseCallbackOnlyNotifiesOnce() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val executor = TaskFlowExecutor(scope)
+            val phaseStarted = CompletableDeferred<Unit>()
+            val cancellationCount = AtomicInteger()
+
+            executor.addPhase(
+                TaskFlowExecutor.TaskPhase(
+                    tasks = emptyList(),
+                    onComplete = {
+                        phaseStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+                )
+            )
+            executor.executePhasesAsync(
+                onCancel = { cancellationCount.incrementAndGet() }
+            )
+
+            withTimeout(5_000) { phaseStarted.await() }
+            assertTrue(executor.isRunning())
+
+            executor.cancel()
+            withTimeout(5_000) {
+                while (executor.isRunning()) yield()
+            }
+
+            assertEquals(1, cancellationCount.get())
         } finally {
             scope.cancel()
         }
