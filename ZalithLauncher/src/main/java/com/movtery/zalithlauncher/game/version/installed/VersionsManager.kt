@@ -262,38 +262,21 @@ object VersionsManager {
         version: Version,
         name: String,
         refresh: Boolean = true
-    ) {
+    ): Boolean {
         val currentVersionName = _currentVersion.value?.getVersionName()
-        //如果当前的版本是即将被重命名的版本，那么就把将要重命名的名字设置为当前版本
         val saveToCurrent = version.getVersionName() == currentVersionName
 
-        val versionFolder = version.getVersionPath()
-        val renameFolder = File(version.getVersionsFolder(), name)
-
-        //不管重命名之后的文件夹是什么，只要这个文件夹存在，那么就必须删除
-        //否则将出现问题
-        FileUtils.deleteQuietly(renameFolder)
-
-        val originalName = versionFolder.name
-
-        versionFolder.renameTo(renameFolder)
-
-        val versionJsonFile = File(renameFolder, "$originalName.json")
-        val versionJarFile = File(renameFolder, "$originalName.jar")
-        val renameJsonFile = File(renameFolder, "$name.json")
-        val renameJarFile = File(renameFolder, "$name.jar")
-
-        versionJsonFile.renameTo(renameJsonFile)
-        versionJarFile.renameTo(renameJarFile)
-
-        FileUtils.deleteQuietly(versionFolder)
+        if (!renameVersionDirectory(version.getVersionPath(), name)) {
+            Logger.warning(TAG, "Could not rename version ${version.getVersionName()} to $name; source data was preserved.")
+            return false
+        }
 
         if (saveToCurrent) {
-            //设置并刷新当前版本
             saveCurrentVersion(name, refresh = false)
         }
 
         if (refresh) refresh("VersionsManager.renameVersion")
+        return true
     }
 
     /**
@@ -349,4 +332,55 @@ object VersionsManager {
         FileUtils.deleteQuietly(version.getVersionPath())
         refresh("VersionsManager.deleteVersion")
     }
+}
+
+/**
+ * Renames a version directory and its conventional JSON/JAR files.
+ * Existing destinations are never overwritten. If a file rename fails,
+ * completed moves are rolled back where possible.
+ */
+internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean {
+    if (!versionFolder.isDirectory || name.isBlank()) return false
+    if (name == "." || name == ".." || name.contains('/') || name.contains('\\\\')) return false
+
+    val parent = versionFolder.parentFile ?: return false
+    val renameFolder = File(parent, name)
+    if (renameFolder.exists()) return false
+    if (runCatching { versionFolder.canonicalFile == renameFolder.canonicalFile }.getOrDefault(true)) {
+        return false
+    }
+
+    val originalName = versionFolder.name
+    if (!versionFolder.renameTo(renameFolder)) return false
+
+    val oldJson = File(renameFolder, "$originalName.json")
+    val newJson = File(renameFolder, "$name.json")
+    val oldJar = File(renameFolder, "$originalName.jar")
+    val newJar = File(renameFolder, "$name.jar")
+    var jsonMoved = false
+    var jarMoved = false
+
+    fun rollback(): Boolean {
+        var restored = true
+        if (jarMoved && newJar.exists()) restored = newJar.renameTo(oldJar) && restored
+        if (jsonMoved && newJson.exists()) restored = newJson.renameTo(oldJson) && restored
+        restored = renameFolder.renameTo(versionFolder) && restored
+        return restored
+    }
+
+    if (oldJson.exists()) {
+        if (!oldJson.renameTo(newJson)) {
+            rollback()
+            return false
+        }
+        jsonMoved = true
+    }
+    if (oldJar.exists()) {
+        if (!oldJar.renameTo(newJar)) {
+            rollback()
+            return false
+        }
+        jarMoved = true
+    }
+    return true
 }
