@@ -351,6 +351,17 @@ internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean 
     }
 
     val originalName = versionFolder.name
+    val sourceJson = File(versionFolder, "$originalName.json")
+    val sourceJar = File(versionFolder, "$originalName.jar")
+    val destinationJson = File(versionFolder, "$name.json")
+    val destinationJar = File(versionFolder, "$name.jar")
+
+    // Do not let renameTo replace a same-directory file with the target name.
+    if ((sourceJson.exists() && destinationJson.exists()) ||
+        (sourceJar.exists() && destinationJar.exists())
+    ) {
+        return false
+    }
     if (!versionFolder.renameTo(renameFolder)) return false
 
     val oldJson = File(renameFolder, "$originalName.json")
