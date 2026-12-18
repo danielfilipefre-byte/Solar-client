@@ -70,6 +70,22 @@ class VersionsManagerRenameTest {
     }
 
     @Test
+    fun refusesRenameWhenTargetJsonOrJarAlreadyExistsInsideSourceDirectory() {
+        val source = createVersion("source")
+        File(source, "destination.json").writeText("keep-json")
+        File(source, "destination.jar").writeText("keep-jar")
+
+        assertFalse(renameVersionDirectory(source, "destination"))
+
+        assertTrue(source.isDirectory)
+        assertEquals("json-data", File(source, "source.json").readText())
+        assertEquals("jar-data", File(source, "source.jar").readText())
+        assertEquals("keep-json", File(source, "destination.json").readText())
+        assertEquals("keep-jar", File(source, "destination.jar").readText())
+        assertFalse(File(temporaryFolder.root, "destination").exists())
+    }
+
+    @Test
     fun renamesDirectoryWhenConventionalFilesAreAbsent() {
         val source = File(temporaryFolder.root, "source").apply { mkdirs() }
         File(source, "custom.txt").writeText("custom-data")
