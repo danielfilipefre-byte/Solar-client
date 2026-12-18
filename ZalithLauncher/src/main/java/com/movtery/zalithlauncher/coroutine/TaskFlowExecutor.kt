@@ -172,7 +172,7 @@ class TaskFlowExecutor(
     ) {
         val executionJob = synchronized(this) {
             //不允许覆盖仍在运行的任务流，否则旧任务会失去可取消的Job引用。
-            if (job?.isActive == true) {
+            if (job?.isCompleted == false) {
                 null
             } else {
                 lateinit var launchedJob: Job
@@ -209,7 +209,7 @@ class TaskFlowExecutor(
         }
     }
 
-    fun isRunning(): Boolean = job?.isActive == true
+    fun isRunning(): Boolean = job?.isCompleted == false
 
     fun cancel() {
         //保留Job引用，直到协程真正结束；这样新的执行不会与清理中的旧任务重叠。
