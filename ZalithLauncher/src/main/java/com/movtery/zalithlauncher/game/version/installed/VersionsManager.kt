@@ -341,7 +341,7 @@ object VersionsManager {
  */
 internal fun renameVersionDirectory(versionFolder: File, name: String): Boolean {
     if (!versionFolder.isDirectory || name.isBlank()) return false
-    if (name == "." || name == ".." || name.contains('/') || name.contains('\\\\')) return false
+    if (name == "." || name == ".." || name.contains('/') || name.contains('\\')) return false
 
     val parent = versionFolder.parentFile ?: return false
     val renameFolder = File(parent, name)
