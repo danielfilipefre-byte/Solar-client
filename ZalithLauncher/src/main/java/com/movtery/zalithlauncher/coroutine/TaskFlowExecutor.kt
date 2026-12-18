@@ -178,22 +178,26 @@ class TaskFlowExecutor(
                 lateinit var launchedJob: Job
                 launchedJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                     var keepAliveAcquired = false
+                    var cancellationReported = false
+                    val reportCancellation: () -> Unit = {
+                        if (!cancellationReported) {
+                            cancellationReported = true
+                            onCancel()
+                        }
+                    }
                     try {
                         //持有保活，避免启动器切至后台后任务流被系统中断
                         TaskKeepAlive.acquire()
                         keepAliveAcquired = true
                         onStart()
-                        executePhases(onComplete, onError, onCancel)
+                        executePhases(onComplete, onError, reportCancellation)
                     } catch (e: CancellationException) {
-                        onCancel()
+                        reportCancellation()
                     } catch (e: Throwable) {
                         onError(e)
                     } finally {
                         if (keepAliveAcquired) {
                             TaskKeepAlive.release()
-                        }
-                        synchronized(this@TaskFlowExecutor) {
-                            if (job === launchedJob) job = null
                         }
                     }
                 }
