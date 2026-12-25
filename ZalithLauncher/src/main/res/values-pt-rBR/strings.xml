@@ -57,7 +57,7 @@
     <string name="generic_follow_system">Siga o Sistema</string>
     <string name="unit_day">Dia</string>
     <string name="theme_color_dynamic">Dinâmico (Requer Android 12+)</string>
-    <string name="theme_color_embermire">Embermire</string>
+    <string name="theme_color_embermire">Solar</string>
     <string name="theme_color_velvet_rose">Rosa de veludo</string>
     <string name="theme_color_mistwave">Onda de névoa</string>
     <string name="theme_color_glacier">Geleira</string>
@@ -82,7 +82,7 @@
     <string name="sort_by_file_name">Ordenar por nome do arquivo</string>
     <string name="sort_by_last_modified">Ordenar por Última Modificação</string>
     <string name="sort_by_last_played">Ordenar por Última vez jogado</string>
-    <string name="launcher_version_debug_warning">Você está usando uma versão de testes do %s! Está versão não tem garantia de ser estável no longo prazo. Se você encontrar algum problema nesse ambiente de testes, crie uma nova Issue no GitHub e resolveremos o mais rápido que for possível.</string>
+    <string name="launcher_version_debug_warning">Você está usando uma versão de testes modificada e não oficial do %s! Está versão não tem garantia de ser estável no longo prazo. Se você encontrar algum problema nesse ambiente de testes, crie uma nova Issue no GitHub e resolveremos o mais rápido que for possível.</string>
     <string name="launcher_version_debug_warning_cant_close">Este aviso não pode ser ignorado</string>
     <string name="crash_launcher_title">%s encontrou um erro fatal</string>
     <string name="crash_launcher_message">O aplicativo parou de funcionar inesperadamente. Os detalhes do erro abaixo ajudarão os desenvolvedores a melhorar o aplicativo.</string>
