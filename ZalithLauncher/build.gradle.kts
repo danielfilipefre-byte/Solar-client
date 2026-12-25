@@ -18,11 +18,13 @@ plugins {
     id("com.movtery.buildkeys")
 }
 
+// Keep the upstream namespace for generated R/BuildConfig references; use a distinct app ID for Solar installs.
 val zalithPackageName = "com.movtery.zalithlauncher"
+val solarApplicationId = "com.danielfilipefre.solarclient"
 val launcherAPPName = "Solar Client"
 val launcherName = "SolarClient"
 val launcherShortName = "SOLAR"
-val launcherUrl = project.findProperty("url_home") as? String ?: error("The \"url_home\" property is not set in gradle.properties.")
+val launcherUrl = "https://github.com/danielfilipefre-byte/Solar-client"
 
 val launcherVersionCode = (project.findProperty("launcher_version_code") as? String)?.toIntOrNull() ?: error("The \"launcher_version_code\" property is not set as an integer in gradle.properties.")
 val launcherVersionName = project.findProperty("launcher_version_name") as? String ?: error("The \"launcher_version_name\" property is not set in gradle.properties.")
@@ -233,8 +235,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = zalithPackageName
-        applicationIdSuffix = ".v2"
+        applicationId = solarApplicationId
+        manifestPlaceholders["packageName"] = solarApplicationId
         minSdk = 26
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
